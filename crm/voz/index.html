@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>🎤 Ditado · CRM</title>
+<style>
+  body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#EEF2F0;color:#1f2937;display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px;box-sizing:border-box;min-height:100vh}
+  #st{font-weight:700;display:flex;align-items:center;gap:8px}
+  #st.on::before{content:"";width:12px;height:12px;border-radius:50%;background:#dc2626;animation:p 1s infinite}
+  @keyframes p{50%{opacity:.3}}
+  #tx{width:100%;min-height:60px;max-height:120px;overflow:auto;padding:8px 10px;border-radius:8px;background:#fff;border:1px solid #d1d5db;color:#4b5563;font-size:14px}
+  button{font:inherit;font-weight:700;padding:10px 22px;border-radius:8px;border:0;cursor:pointer;color:#fff;background:#dc2626}
+  button.go{background:#1f7a5a}
+  .h{font-size:12px;color:#6b7280;text-align:center}
+</style>
+</head>
+<body>
+<!-- Ditado do CRM: o app do Google (Apps Script) não pode usar o microfone, então esta janela escuta e manda o texto de volta. -->
+<div id="st">Conectando ao CRM…</div>
+<div id="tx" aria-live="polite"></div>
+<button id="bt" type="button" class="go">🎤 Começar</button>
+<div class="h">Fale normalmente. Diga "vírgula", "ponto final" ou "nova linha" para pontuar.</div>
+<script>
+(function () {
+  var OK = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
+  var FALA = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var st = document.getElementById('st'), tx = document.getElementById('tx'), bt = document.getElementById('bt');
+  var alvo = null, rec = null, ligado = false, fim = '';
+  function manda(m) { if (alvo && window.opener && !window.opener.closed) window.opener.postMessage(m, alvo); }
+  function estado(t, on) { st.textContent = t; st.className = on ? 'on' : ''; bt.textContent = on ? 'Parar' : '🎤 Começar'; bt.className = on ? '' : 'go'; }
+  function liga() {
+    if (!FALA) { estado('Este navegador não tem ditado. Use o Chrome.'); return; }
+    rec = new FALA(); rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = function (ev) {
+      var prov = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) { var t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fim += t; else prov += t; }
+      tx.textContent = fim + prov;
+      manda({ t: 'crm-voz', txt: fim + prov });
+    };
+    rec.onerror = function (ev) { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { ligado = false; estado('Microfone bloqueado: clique no cadeado da barra e permita.'); } };
+    rec.onend = function () { if (ligado) { fim += ' '; try { rec.start(); } catch (e) {} } };   // silêncio longo: continua escutando
+    try { rec.start(); ligado = true; estado('Ouvindo…', true); } catch (e) { estado('Clique em Começar.'); }
+  }
+  function para() { ligado = false; if (rec) try { rec.stop(); } catch (e) {} manda({ t: 'crm-voz-fim' }); window.close(); }
+  bt.onclick = function () { if (ligado) para(); else if (alvo) liga(); };
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.opener || !OK.test(e.origin) || !e.data || e.data.t !== 'crm-voz-oi' || alvo) return;
+    alvo = e.origin; liga();
+  });
+  window.addEventListener('pagehide', function () { manda({ t: 'crm-voz-fim' }); });
+  if (!window.opener) { estado('Abra pelo botão Falar do CRM.'); return; }
+  window.opener.postMessage({ t: 'crm-voz-pronto' }, '*');   // sem conteúdo: só avisa que abriu
+})();
+</script>
+</body>
+</html>
